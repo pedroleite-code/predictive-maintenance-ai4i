@@ -91,7 +91,7 @@ The physical features are the inputs of the documented heat dissipation, power a
 | Logistic regression | `max_iter = 1000`, standardised numeric features | `C` in {0.01, 0.1, 1, 10, 100} |
 | Random forest | `n_estimators = 500`, `random_state = 42` | `max_features` in {"sqrt", 0.5, 1.0}; `min_samples_leaf` in {1, 5, 20} |
 
-`n_estimators` is not searched: more trees reduce variance and do not overfit, so a search would only show a plateau. It is fixed at 500 so that the score (share of trees voting failure) has fine enough steps for the 95th percentile cutoff, limiting ties.
+`n_estimators` is not searched: more trees reduce variance and do not overfit, so a search would only show a plateau. It is fixed at 500 so that the score (the forest's `predict_proba`: the mean, over trees, of the share of failures in the leaf each record reaches) has fine enough steps for the 95th percentile cutoff, limiting ties. *Wording corrected on 2026-12-01, after the nested cross-validation results: the original text called the score the "share of trees voting failure", which is the same only when every leaf is pure (as with `min_samples_leaf = 1`). No choice in D4 or D5 changes.*
 
 **Nested cross-validation.** The search runs inside each outer fold of D4 (inner 3-fold on the outer training part), and the tuned model is scored on the outer validation fold. This keeps the comparison between configurations free of the optimism of the search itself. The parameters chosen in each outer fold are reported.
 
