@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+.ipynb_checkpoints/
+
+# Virtual environment and secrets
+.venv/
+.env
+
+# Data (raw data is downloaded from UCI; see README)
+data/raw/
+data/processed/*.csv
+
+# Office lock files
+~$*
