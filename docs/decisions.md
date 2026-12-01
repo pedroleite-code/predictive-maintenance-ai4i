@@ -36,3 +36,23 @@ Every decision is committed before the result it governs. A decision written aft
 **Out of the minimum version.** No risk-score file is produced for downstream automation.
 
 **Source.** AI4I 2020 Predictive Maintenance Dataset, UCI Machine Learning Repository, id 601, https://doi.org/10.24432/C5HS5C, CC BY 4.0. S. Matzka (2020).
+
+## D2. Input file and integrity checks
+
+**Status:** written 2026-12-01, before `notebooks/01_load_and_eda.ipynb` was first run.
+
+**Input.** `data/raw/ai4i2020.csv`, downloaded from the UCI page of the dataset (id 601) and kept out of Git (`data/raw/` is ignored). The README gives the download steps.
+
+| Property | Value |
+| --- | --- |
+| Size | 522,048 bytes |
+| SHA-256 | `dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e` |
+| Encoding | UTF-8 with a byte order mark, read with `encoding="utf-8-sig"` |
+
+The notebook stops if the hash differs: every number in this repository refers to this exact file.
+
+**Checks that stop the notebook (assert).** 10,000 rows and 14 columns with the expected names; `UDI` unique; no missing values; the target and the five mode columns contain only 0 and 1; `Type` contains only L, M and H.
+
+**Checks that are reported, not asserted.** Target count and rate; counts by mode; failures with no mode flagged; mode flags with no failure, by mode. The UCI page counts are shown next to the file counts as cited values. Differences are documented here after the run and the rows are kept (D1).
+
+**Result (written after the first run of `notebooks/01_load_and_eda.ipynb`, section 4).** The target has 339 failures in 10,000 rows. HDF (115), PWF (95) and OSF (98) match the UCI page. TWF has 46 rows flagged, all with a failure; the UCI page cites 120 TWF cases, of which 51 are failures. RNF has 19 rows flagged, against 5 on the UCI page; only 1 of the 19 has a failure. 9 failures have no mode flagged. The cause of these differences was not investigated: the file is used as published, every row is kept (D1), and results by mode report the 9 failures with no mode as their own row.
