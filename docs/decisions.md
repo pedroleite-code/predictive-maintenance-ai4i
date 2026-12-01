@@ -56,3 +56,53 @@ The notebook stops if the hash differs: every number in this repository refers t
 **Checks that are reported, not asserted.** Target count and rate; counts by mode; failures with no mode flagged; mode flags with no failure, by mode. The UCI page counts are shown next to the file counts as cited values. Differences are documented here after the run and the rows are kept (D1).
 
 **Result (written after the first run of `notebooks/01_load_and_eda.ipynb`, section 4).** The target has 339 failures in 10,000 rows. HDF (115), PWF (95) and OSF (98) match the UCI page. TWF has 46 rows flagged, all with a failure; the UCI page cites 120 TWF cases, of which 51 are failures. RNF has 19 rows flagged, against 5 on the UCI page; only 1 of the 19 has a failure. 9 failures have no mode flagged. The cause of these differences was not investigated: the file is used as published, every row is kept (D1), and results by mode report the 9 failures with no mode as their own row.
+
+## D3. Features
+
+**Status:** written 2026-12-01, before any model.
+
+Two feature arms, both with `Type` one-hot encoded (L, M, H):
+
+| Arm | Features |
+| --- | --- |
+| Raw | `Air temperature [K]`, `Process temperature [K]`, `Rotational speed [rpm]`, `Torque [Nm]`, `Tool wear [min]`, `Type` |
+| Raw + physical | Raw, plus `temp_diff_K` = process temperature − air temperature; `power_W` = torque × rotational speed × 2π / 60; `strain_minNm` = tool wear × torque |
+
+The physical features are the inputs of the documented heat dissipation, power and overstrain rules (D1). Any gain from them is circular and is reported as the model recovering the generation rules. No thresholded flag that copies a documented limit (for example `power_W < 3500`) is used. Numeric features are standardised inside the pipeline for the logistic regression only.
+
+## D4. Split and cross-validation
+
+**Status:** written 2026-12-01, before any model.
+
+1. **Test set.** 20% of the rows, stratified by the target, `random_state = 42`, separated before anything else. The test set is evaluated once, after D5 has fixed the model and the threshold.
+2. **Cross-validation inside the training set.** Stratified 5-fold with shuffling, `random_state = 42`.
+3. **Ordering check (D1).** On the training set, a random forest on the raw + physical arm (500 trees, other settings at their defaults, `random_state = 42`; the most flexible configuration) is scored by mean PR-AUC under two schemes: the stratified 5-fold above, and 5 contiguous `UDI` blocks (`KFold` without shuffling on the training rows sorted by `UDI`). If the random scheme exceeds the block scheme by more than 0.01, the random split is considered optimistic and is replaced: the test set becomes the last 20% of rows by `UDI`, cross-validation (outer and inner, D5) uses contiguous `UDI` blocks, and the random test set is discarded without ever being scored. Otherwise steps 1 and 2 stand.
+
+## D5. Models, selection, threshold and reporting
+
+**Status:** written 2026-12-01, before any model.
+
+**Configurations.** Logistic regression and random forest, each on the two arms of D3: four configurations. A linear model is kept because it cannot express the documented rules (a joint condition, a two-sided band, a product) from the raw measurements, so its two arms measure the circular gain directly; a tree ensemble is the second model because the documented rules are thresholds and interactions. The random forest replaces the histogram gradient boosting named in D1; the change was made before any model was run. No class weights or resampling in the minimum version.
+
+**Hyperparameter search.** Each configuration is tuned by grid search with stratified 3-fold cross-validation (shuffled, `random_state = 42`), scored by PR-AUC:
+
+| Model | Fixed | Grid |
+| --- | --- | --- |
+| Logistic regression | `max_iter = 1000`, standardised numeric features | `C` in {0.01, 0.1, 1, 10, 100} |
+| Random forest | `n_estimators = 500`, `random_state = 42` | `max_features` in {"sqrt", 0.5, 1.0}; `min_samples_leaf` in {1, 5, 20} |
+
+`n_estimators` is not searched: more trees reduce variance and do not overfit, so a search would only show a plateau. It is fixed at 500 so that the score (share of trees voting failure) has fine enough steps for the 95th percentile cutoff, limiting ties.
+
+**Nested cross-validation.** The search runs inside each outer fold of D4 (inner 3-fold on the outer training part), and the tuned model is scored on the outer validation fold. This keeps the comparison between configurations free of the optimism of the search itself. The parameters chosen in each outer fold are reported.
+
+**Reference.** No-skill PR-AUC equals the prevalence of the evaluated rows.
+
+**Selection.** Mean outer-fold PR-AUC of the nested cross-validation. The highest mean wins, unless a simpler configuration is within 0.01 of it; then the simplest of those wins. Order from simplest: logistic raw, logistic raw + physical, random forest raw, random forest raw + physical. The final model is the selected configuration with its grid search rerun on the whole training set (stratified 3-fold) and refit on the whole training set.
+
+**Threshold (inspection capacity).** Premise: the maintenance team inspects X = 5% of records. The cutoff is the 95th percentile of the selected configuration's out-of-fold scores on the training set (outer folds of the nested cross-validation, each scored by the model tuned in that fold). The final model is refit on the whole training set and the cutoff is applied unchanged to the test set; the share of test rows flagged is reported as observed, not forced to 5%. The 5% is a premise, not a result: a sensitivity table (X = 2.5%, 5%, 10%, 15%, 20%) is reported on the out-of-fold scores and on the test set, and is not used to change X.
+
+**Test reporting.** PR-AUC and ROC-AUC; precision, recall and confusion matrix at the cutoff; 95% percentile bootstrap intervals for PR-AUC and recall (1,000 resamples of the test rows, `random_state = 42`).
+
+**Results by failure mode.** Recall by mode, with the row count next to each rate, on the out-of-fold training scores and on the test set. Failures with no mode flagged are their own row. Modes are read only after prediction (D1).
+
+**Importance.** Permutation importance (PR-AUC, 10 repeats, `random_state = 42`) on each outer validation fold, using the model tuned in that fold, for the selected configuration; reported as the mean and standard deviation over the 5 folds. It describes what the model uses and does not change any choice. The test set is used only for the metrics above.
